@@ -21,6 +21,10 @@ local Config = {
     PredictionFactor = 0.05,
     HitNotifications = false,
     
+    -- CUSTOM SOUND IDs (Paste your Roblox audio IDs here!)
+    HitSoundID = "rbxassetid://160432334",  -- Default: Classic Hitmarker Tick
+    KillSoundID = "rbxassetid://175024455", -- Default: Satisfying Bell/Chime
+    
     -- Visuals
     HighlightEnabled = false,
     FOVEnabled = false,
@@ -38,7 +42,6 @@ local Config = {
 }
 
 local isAiming = false
-local isShooting = false
 local menuOpen = false
 
 -- Original Lighting Backup
@@ -48,11 +51,16 @@ local originalLighting = {
     GlobalShadows = Lighting.GlobalShadows
 }
 
--- Hitmarker Sound
+-- Audio Setup
 local HitSound = Instance.new("Sound")
-HitSound.SoundId = "rbxassetid://160432334" -- Classic tick sound
+HitSound.SoundId = Config.HitSoundID
 HitSound.Volume = 1
 HitSound.Parent = Workspace
+
+local KillSound = Instance.new("Sound")
+KillSound.SoundId = Config.KillSoundID
+KillSound.Volume = 2 -- Slightly louder for kills
+KillSound.Parent = Workspace
 
 -- ==========================================
 --               UI CREATION
@@ -62,6 +70,7 @@ local PlayerGui = localPlayer:WaitForChild("PlayerGui")
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "CCL_HUB_X"
 ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true -- FIX: Centers the crosshair perfectly by ignoring Roblox's topbar
 ScreenGui.Parent = PlayerGui
 
 -- Notification Container
@@ -184,8 +193,10 @@ end)
 -- ==========================================
 --            UI HELPER FUNCTIONS
 -- ==========================================
-local function sendNotification(message, duration)
+local function sendNotification(message, duration, color)
     duration = duration or 3
+    color = color or Color3.fromRGB(100, 150, 255)
+    
     local NotifFrame = Instance.new("Frame")
     NotifFrame.Size = UDim2.new(1, 0, 0, 45)
     NotifFrame.Position = UDim2.new(1, 50, 0, 0)
@@ -199,7 +210,7 @@ local function sendNotification(message, duration)
     
     local SideBar = Instance.new("Frame")
     SideBar.Size = UDim2.new(0, 4, 1, 0)
-    SideBar.BackgroundColor3 = Color3.fromRGB(100, 150, 255)
+    SideBar.BackgroundColor3 = color
     SideBar.Parent = NotifFrame
     Instance.new("UICorner", SideBar).CornerRadius = UDim.new(0, 6)
     
@@ -352,7 +363,7 @@ end
 createSection("Combat Settings")
 createToggle("Aim Assist", "AimAssistEnabled")
 createToggle("Movement Prediction", "PredictionEnabled")
-createToggle("Hit Notifications", "HitNotifications")
+createToggle("Hit/Kill Notifications", "HitNotifications")
 
 createSection("Visuals")
 createToggle("Player Outlines (ESP)", "HighlightEnabled")
@@ -376,18 +387,27 @@ ScrollLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 end)
 
 -- ==========================================
---          HIT NOTIFICATION LOGIC
+--        HIT & KILL NOTIFICATION LOGIC
 -- ==========================================
 local function hookPlayerHealth(player)
     player.CharacterAdded:Connect(function(character)
         local humanoid = character:WaitForChild("Humanoid", 5)
         if humanoid then
             local lastHealth = humanoid.Health
+            
             humanoid.HealthChanged:Connect(function(newHealth)
-                if Config.HitNotifications and newHealth < lastHealth and isShooting then
+                if Config.HitNotifications and newHealth < lastHealth then
                     local damage = math.floor(lastHealth - newHealth)
-                    HitSound:Play()
-                    sendNotification("💥 Hit " .. player.Name .. " (-" .. damage .. " HP)", 2)
+                    
+                    -- Check if it is a KILL
+                    if newHealth <= 0 and lastHealth > 0 then
+                        KillSound:Play()
+                        sendNotification("💀 Killed " .. player.Name, 4, Color3.fromRGB(255, 50, 50))
+                    -- Otherwise it is just a HIT
+                    elseif newHealth > 0 then
+                        HitSound:Play()
+                        sendNotification("💥 Hit " .. player.Name .. " (-" .. damage .. " HP)", 2, Color3.fromRGB(100, 150, 255))
+                    end
                 end
                 lastHealth = newHealth
             end)
@@ -422,13 +442,11 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     
     if not gameProcessed then
         if input.UserInputType == Config.AimKey then isAiming = true end
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then isShooting = true end
     end
 end)
 
 UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Config.AimKey then isAiming = false end
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then isShooting = false end
 end)
 
 -- ==========================================
@@ -545,4 +563,4 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
-sendNotification("CCL Hub X Activated. Press Right Shift.")
+sendNotification("CCL Hub X Loaded. Press Right Shift.")
